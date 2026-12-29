@@ -15,6 +15,8 @@
 -->
 
 <!-- cspell:ignore quotable -->
+<!-- Base64url values in the signed example -->
+<!-- cspell:ignore poqk Giymh dvez Solq XBCW EOUOCQQE Blaz Cbsmws Awlmw ETEK -->
 
 # Quote Extension
 
@@ -172,11 +174,19 @@ proposal, or — when it needs time — later. Its options are:
 A quotation is immutable. Its `id` identifies exactly one `subtotal` for one
 set of line items; a Business that wants to quote different terms **MUST**
 issue a new quotation with a new `id`. The one field that may move is
-`expires_at`, which the Business **MAY** extend in place and **MUST NOT**
-shorten. A Platform can therefore rely on `id` to tell "the same quotation"
-from "a different one" without comparing fields. Quotation ids are unique
-within the Business, so an id read on a Cart, a Checkout, or an Order, or
-received outside UCP, names the same quotation everywhere.
+`expires_at`, which the Business **MAY** extend in place, unless the quotation
+is [signed](#signed-quotations), and **MUST NOT** shorten. A Platform can
+therefore rely on `id` to tell "the same quotation" from "a different one"
+without comparing fields. Quotation ids are unique within the Business, so an
+id read on a Cart, a Checkout, or an Order, or received outside UCP, names the
+same quotation everywhere.
+
+A Business that checks the price again before the Order is placed **MUST**
+return `"binding": false` with the quotation, and a Platform **MUST NOT**
+present that quotation to the Buyer as a firm price. Absent means `true`: the
+Business commits to `subtotal` until `expires_at`. A Business that will no
+longer honor the price withdraws the quotation, as
+[Scope and expiry](#scope-and-expiry) describes.
 
 ## Accepting a quotation
 
@@ -343,6 +353,163 @@ On the Order, `quote` carries the accepted quotation — `id` and `subtotal`.
 Businesses **MUST** carry it forward. The proposal and the lifecycle state are
 checkout history and are not projected.
 
+## Signed quotations
+
+A Business **MAY** sign a quotation, so that a Buyer can show later who issued
+it and what it said. The signature is carried in `quote.signature`. It does not
+change how a quotation is accepted or what the Buyer pays: acceptance is still
+by `accepted_id`, and `totals` remain authoritative.
+
+A Business **MAY** return `signature` whenever `quote.id` is present, and
+**MUST** return `expires_at` with it. A Platform that does not verify
+signatures ignores the field. A Platform that relies on one **MUST** follow
+[Verifying a signature](#verifying-a-signature).
+
+The signature is not projected onto the Order. A Platform that wants it as
+evidence keeps its own copy.
+
+### Signature format
+
+`quote.signature` is a JWS in General JSON Serialization
+([RFC 7515, Section 7.2.1](https://www.rfc-editor.org/rfc/rfc7515#section-7.2.1))
+with the payload attached. `signatures[]` holds one entry for each key, and
+every entry covers the same `payload`.
+
+The Business **SHOULD** serialize the payload with the JSON Canonicalization
+Scheme ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) before encoding it.
+A Platform verifies the `payload` bytes as received and **MUST NOT** reject a
+signature because they are not in canonical form.
+
+The protected header of every entry carries:
+
+| Header | Value                                                         |
+| :----- | :------------------------------------------------------------ |
+| `alg`  | The signature algorithm, for example `ES256` or `EdDSA`.      |
+| `kid`  | The `kid` of the signing key in the Business's UCP profile.   |
+| `typ`  | `ucp-quote+jws`                                               |
+
+Every entry in `signatures[]` **MUST** carry `typ` with the value
+`ucp-quote+jws` in its protected header. A Platform **MUST** reject an entry
+whose `typ` is missing or different. The keys in a profile sign other things
+too, such as [AP2 checkouts](../../payment/extensions/ap2-mandates.md#business-verification),
+and `typ` stops one from being passed off as a quotation. A Platform
+**MUST NOT** read any of these values from the unprotected `header`, which can
+be changed without breaking the signature.
+
+### Signed payload
+
+The payload is a JSON object with the fields in
+[Quote Payload](#quote-payload). It states the quotation's own terms, so it can
+be read without the Cart or Checkout it was issued on.
+
+* A line item carries `item.id`, `item.quantity_unit`, and `quantity`, as a
+  Cart line does. `quantity_unit` is reduced to `unit` and `scale`, the two
+  members UCP compares. A line without it means `C62` at scale 0.
+* `line_items` holds the top-level lines only. A bundle's component lines, the
+  ones that carry `parent_id`, are left out: they add nothing to the subtotal
+  ([Nested Line Items](../../shopping/checkout/index.md#nested-line-items)).
+  The signature therefore covers the bundle and its price, and does not show
+  what was in the bundle.
+* `status` is not signed. It changes while the quotation's terms do not.
+* A Business **MAY** add its own fields. They **MUST NOT** change the meaning
+  of the fields defined here, and a Platform **MUST** ignore the ones it does
+  not recognize.
+
+### Signing keys
+
+A Platform **MUST** take the key from `keys[]` in the Business's UCP profile,
+and **MUST NOT** use a key, or a URL to one, that the quotation carries. That
+includes the `jwk`, `jku`, `x5c`, and `x5u` header parameters. It selects the
+key by `kid` and `alg` together. Where a key omits `alg`, the algorithm follows
+from its `crv` ([Key Format](../../signatures.md#key-format-jwk)).
+
+A Business that signs its quotations with more than one key **MUST** list the
+`kid`s of those keys in its UCP profile, as `quote_signing_kids` in the
+[capability's `config`](#discovery). A Business with one key **MAY** list it.
+A Business that lists `quote_signing_kids` **MUST** sign every quotation it
+issues with every key listed, so that a Platform can notice when a signature
+has been removed.
+
+A signed quotation is **in use** while the Buyer can still accept it and, once
+accepted, until the Order is placed, the Business withdraws it, or its Cart or
+Checkout ends. An accepted quotation can therefore stay in use after its
+`expires_at`.
+
+Adding a key to the list makes quotations issued before it fail that check. A
+Business **SHOULD** first wait until none of those is in use, or sign them
+again with every key.
+
+A Business that rotates a signing key **SHOULD** keep the old key in `keys[]`
+while any quotation signed with it is in use, unless the key is compromised.
+
+### Naming the Business
+
+Some hosts sign for many Businesses with one key, so a valid signature does not
+by itself say which Business made the quotation. `profile_urls` does.
+
+The signed payload **MUST** contain `profile_urls`, an array of the UCP profile
+URLs the quotation is valid for. A Platform **MUST NOT** accept the signature
+if the profile URL it started discovery from is not in that array. URLs are
+compared after normalization
+([RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2), sections
+6.2.2 and 6.2.3), including any query string.
+
+A host that signs for several Businesses with one key:
+
+* **MUST** confirm that a URL serves a Business's profile before listing it for
+  that Business; and
+* **MUST NOT** serve one Business's profile at a URL listed in another
+  Business's signed quotation while that quotation is
+  [in use](#signing-keys).
+
+A Business that changes its profile URL **SHOULD** keep serving its profile at
+the old URL, without a redirect, while any quotation that names the old URL is
+in use.
+
+### One id, one set of terms
+
+A Business **MUST NOT** sign different terms or a different `expires_at` under
+the same quotation `id`. A signed quotation is therefore never extended in
+place: a Business that wants a later expiry issues a new quotation.
+
+A Business **MAY** sign the same terms again, for example on every read. The
+quotation's `status` **MAY** change, so a Platform **MUST** take the current
+status from the Business's latest response, not from an earlier signed copy.
+
+### Verifying a signature
+
+A Platform that relies on `quote.signature` **MUST** check that:
+
+1. The profile URL it started discovery from is in `profile_urls`.
+2. Every entry in `signatures[]` whose `alg` it supports has the required
+   `typ`, names a key in the profile's `keys[]`, and verifies. It ignores
+   entries whose `alg` it does not support.
+3. At least one entry was verified.
+4. The payload matches the response that carries it.
+
+For the last check, a Platform **MUST NOT** accept the signature if the `id`,
+`subtotal`, `expires_at`, `binding`, `currency`, or line items in the payload
+differ from those in the response:
+
+* `expires_at` is compared as a point in time.
+* An absent `binding` means `true` in both.
+* Line items match when each top-level line in the response pairs with exactly
+  one line in the payload that has the same `item.id`, `quantity`, `unit`, and
+  `scale`, in any order, with none left over. A line without `quantity_unit`
+  means `C62` at scale 0 in both.
+* Lines that carry `parent_id` are left out of the comparison, and the
+  signature does not cover them. If the response has an invalid nesting graph,
+  as [Nested Line Items](../../shopping/checkout/index.md#nested-line-items)
+  defines it, the payload does not match. A `parent_id` that names no line is
+  one such case.
+
+A Platform **SHOULD** also reject a quotation that lacks a valid signature from
+any key in `quote_signing_kids` whose `alg` it supports. That includes a
+quotation with no `signature` at all.
+
+If a check fails, the Platform **MUST NOT** tell the Buyer that the Business
+signed the quotation, and **SHOULD NOT** accept it on the Buyer's behalf.
+
 ## Out of scope
 
 **How the Business decides.** Reserve prices, margins, customer-specific
@@ -408,6 +575,9 @@ forward. It **SHOULD** extend Order whenever it extends Checkout, so the
 accepted quotation survives the purchase. Platforms **SHOULD** check which
 resources are extended before proposing.
 
+A Business that signs its quotations with more than one key lists their `kid`s
+in `config.quote_signing_kids` ([Signing keys](#signing-keys)).
+
 ## Schema
 
 ### Quote
@@ -419,6 +589,22 @@ When this capability is active, Cart and Checkout carry `quote`.
 ### Quote Proposal
 
 {{ extension_schema_fields('quote.json#/$defs/quote_proposal', 'common/extensions/quote') }}
+
+### Quote Signature
+
+{{ extension_schema_fields('quote.json#/$defs/quote_signature', 'common/extensions/quote') }}
+
+### Quote Signature Entry
+
+{{ extension_schema_fields('quote.json#/$defs/quote_signature_entry', 'common/extensions/quote') }}
+
+### Quote Payload
+
+{{ extension_schema_fields('quote.json#/$defs/quote_payload', 'common/extensions/quote') }}
+
+### Quote Payload Line Item
+
+{{ extension_schema_fields('quote.json#/$defs/quote_payload_line_item', 'common/extensions/quote') }}
 
 ### Order Quote
 
@@ -717,6 +903,125 @@ ones it quoted, and answers `accepted` with the `quote` entry in `totals` — or
 if the id does not resolve for these items, the current state with a
 `quote_changed` warning.
 
+### A signed quotation
+
+> The Business signs `qt_b2b_41_1` with two keys, and lists both in its
+> profile.
+
+**Business profile, `keys` and the capability:**
+
+<!-- ucp:example schema=profile def=business_schema -->
+```json
+{
+  "ucp": {
+    "version": "{{ ucp_version }}",
+    "services": {},
+    "payment_handlers": {},
+    "capabilities": {
+      "dev.ucp.common.quote": [
+        {
+          "version": "{{ ucp_version }}",
+          "extends": [
+            "dev.ucp.shopping.cart",
+            "dev.ucp.shopping.checkout",
+            "dev.ucp.shopping.order"
+          ],
+          "spec": "https://ucp.dev/{{ ucp_version }}/specification/common/extensions/quote",
+          "schema": "https://ucp.dev/{{ ucp_version }}/schemas/common/quote.json",
+          "config": {
+            "quote_signing_kids": [
+              "ydQXMtvbsOsZyFir-Y7A8t7fKEM1gbKPvyFkdpu4fvI",
+              "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "keys": [
+    {
+      "kid": "ydQXMtvbsOsZyFir-Y7A8t7fKEM1gbKPvyFkdpu4fvI",
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "qIVYZVLCrPZHGHjP17CTW0_-D9Lfw0EkjqF7xB4FivA",
+      "y": "Mc4nN9LTDOBhfoUeg8Ye9WedFRhnZXZJA12Qp0zZ6F0",
+      "use": "sig",
+      "alg": "ES256"
+    },
+    {
+      "kid": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs",
+      "use": "sig",
+      "alg": "EdDSA"
+    }
+  ]
+}
+```
+
+**The payload, before encoding:**
+
+<!-- ucp:example schema=common/quote def=quote_payload op=read direction=response -->
+```json
+{
+  "id": "qt_b2b_41_1",
+  "currency": "USD",
+  "subtotal": 985000,
+  "line_items": [
+    {
+      "item": {
+        "id": "sku_sg_clear"
+      },
+      "quantity": 500
+    },
+    {
+      "item": {
+        "id": "sku_ng_m_100"
+      },
+      "quantity": 200
+    }
+  ],
+  "expires_at": "2026-10-18T00:00:00Z",
+  "profile_urls": [
+    "https://supply.example.com/.well-known/ucp"
+  ]
+}
+```
+
+**Get Cart response, `quote` fragment:**
+
+<!-- ucp:example schema=common/quote def=quote op=read direction=response -->
+```json
+{
+  "status": "quoted",
+  "id": "qt_b2b_41_1",
+  "subtotal": 985000,
+  "expires_at": "2026-10-18T00:00:00Z",
+  "proposal": {
+    "subtotal": 940000
+  },
+  "signature": {
+    "payload": "eyJjdXJyZW5jeSI6IlVTRCIsImV4cGlyZXNfYXQiOiIyMDI2LTEwLTE4VDAwOjAwOjAwWiIsImlkIjoicXRfYjJiXzQxXzEiLCJsaW5lX2l0ZW1zIjpbeyJpdGVtIjp7ImlkIjoic2t1X3NnX2NsZWFyIn0sInF1YW50aXR5Ijo1MDB9LHsiaXRlbSI6eyJpZCI6InNrdV9uZ19tXzEwMCJ9LCJxdWFudGl0eSI6MjAwfV0sInByb2ZpbGVfdXJscyI6WyJodHRwczovL3N1cHBseS5leGFtcGxlLmNvbS8ud2VsbC1rbm93bi91Y3AiXSwic3VidG90YWwiOjk4NTAwMH0",
+    "signatures": [
+      {
+        "protected": "eyJhbGciOiJFUzI1NiIsImtpZCI6InlkUVhNdHZic09zWnlGaXItWTdBOHQ3ZktFTTFnYktQdnlGa2RwdTRmdkkiLCJ0eXAiOiJ1Y3AtcXVvdGUrandzIn0",
+        "signature": "N_tsv1cWsOiaXMrp4xSYqNIBNcEOUOCQQEBlazYRECbsmwsWI_rHI5-eRKYcB-7zGpuOAwlmwETEKDg8uhoGrA"
+      },
+      {
+        "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6InBvcWtMR2l5bWhfVzB1UDZQWkZ3LWR2ZXozUUpUNVNvbHFYQkNXMzhyMFUiLCJ0eXAiOiJ1Y3AtcXVvdGUrandzIn0",
+        "signature": "bpjcterBbFlsTI5MBuDUx4kxhciINfRH-ujZQaMJC1BQ2P43KfcZDoJvK9usAFlTt_q_czd1tDH6-r_aa6WqBg"
+      }
+    ]
+  }
+}
+```
+
+The signatures verify. Both keys are the published test keys from
+[RFC 9421, Appendix B.1](https://www.rfc-editor.org/rfc/rfc9421#appendix-B.1),
+so an implementer can check its own code against this example. They
+**MUST NOT** be used for anything else.
+
 ### Pinning acceptance for the next request
 
 > The Business has quoted `qt_8c21` and wants a Platform to preflight a stale
@@ -898,6 +1203,8 @@ Platforms **MUST**:
   amounts read from `quote`.
 * Surface every `quote_changed` warning.
 * Treat an unrecognized `status` as "no acceptable quotation".
+* Follow [Verifying a signature](#verifying-a-signature) before relying on
+  `quote.signature`.
 
 Platforms **SHOULD**:
 
@@ -926,6 +1233,8 @@ Businesses **MUST**:
 * Bind a quotation to the line items and currency it was issued against, and
   report a `quote_changed` warning whenever the quotation in effect changes
   without the Buyer asking.
+* When signing quotations, follow [Signed quotations](#signed-quotations), and
+  never sign different terms under one `id`.
 * Report `quote_unavailable` rather than silently ignoring a proposal that will
   not be considered.
 * Carry `quote` state from Cart to Checkout, honor an accepted quotation

@@ -20,6 +20,154 @@
         }
       }
     },
+    "quote_signature_entry": {
+      "title": "Quote Signature Entry",
+      "type": "object",
+      "description": "One signature over the quotation payload.",
+      "required": [
+        "protected",
+        "signature"
+      ],
+      "properties": {
+        "protected": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "base64url-encoded JWS protected header. The decoded header MUST contain `alg`, `kid`, and `typ`, and `typ` MUST be `ucp-quote+jws`."
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "base64url-encoded signature over the protected header and `payload`, as defined by RFC 7515."
+        }
+      }
+    },
+    "quote_signature": {
+      "title": "Quote Signature",
+      "type": "object",
+      "description": "JWS in General JSON Serialization (RFC 7515, Section 7.2.1) with the payload attached. Every entry in `signatures` covers the same payload.",
+      "required": [
+        "payload",
+        "signatures"
+      ],
+      "properties": {
+        "payload": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "base64url-encoded quotation payload. Decodes to a JSON object that matches `quote_payload`."
+        },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/quote_signature_entry"
+          },
+          "description": "One entry for each key the Business signed the quotation with."
+        }
+      }
+    },
+    "quote_payload_line_item": {
+      "title": "Quote Payload Line Item",
+      "type": "object",
+      "description": "A top-level line item the quotation was issued against. It has no line item `id`, because a quotation issued outside a Cart or Checkout has none.",
+      "required": [
+        "item",
+        "quantity"
+      ],
+      "properties": {
+        "item": {
+          "type": "object",
+          "description": "The item quoted.",
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The item's `id`, as in `line_items[].item.id`."
+            },
+            "quantity_unit": {
+              "type": "object",
+              "description": "The unit `quantity` counts, reduced to its machine identity. Absent means `C62` at scale 0.",
+              "required": [
+                "unit"
+              ],
+              "properties": {
+                "unit": {
+                  "type": "string",
+                  "description": "The unit's machine identifier, as in `item.quantity_unit.unit`."
+                },
+                "scale": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15,
+                  "default": 0,
+                  "description": "One step equals `10^-scale` of `unit`."
+                }
+              }
+            }
+          }
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Quantity quoted, as in `line_items[].quantity`."
+        }
+      }
+    },
+    "quote_payload": {
+      "title": "Quote Payload",
+      "type": "object",
+      "description": "What the Business signs: the decoded `payload` of `quote.signature`. A Business MAY add its own fields. They MUST NOT change the meaning of the fields defined here, and a Platform MUST ignore fields it does not recognize.",
+      "required": [
+        "id",
+        "currency",
+        "subtotal",
+        "line_items",
+        "expires_at",
+        "profile_urls"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The quotation's `id`."
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217 code of the Cart or Checkout `currency`."
+        },
+        "subtotal": {
+          "$ref": "types/amount.json",
+          "description": "The quotation's `subtotal`, in ISO 4217 minor units in `currency`."
+        },
+        "line_items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/quote_payload_line_item"
+          },
+          "description": "The top-level line items the quotation was issued against, in any order. Lines that carry `parent_id` are left out."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The quotation's `expires_at`."
+        },
+        "binding": {
+          "type": "boolean",
+          "default": true,
+          "description": "The quotation's `binding`. Absent means `true`."
+        },
+        "profile_urls": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "types/https_url.json"
+          },
+          "description": "The Business's UCP profile URLs that the quotation is valid for."
+        }
+      }
+    },
     "quote": {
       "title": "Quote",
       "description": "Quote state for a Cart or Checkout: the Business's current quotation, the lifecycle status of the open cycle, and the Buyer's proposal or acceptance. On a response, an empty object means the Business will consider a proposal and no cycle is open.",
@@ -51,7 +199,7 @@
         "expires_at": {
           "type": "string",
           "format": "date-time",
-          "description": "RFC 3339 timestamp at which the quotation lapses if not accepted. Required when `status` is `quoted`. After acceptance it records the validity the Buyer accepted under. The Business MAY extend it in place and MUST NOT shorten it.",
+          "description": "RFC 3339 timestamp at which the quotation lapses if not accepted. Required when `status` is `quoted`. After acceptance it records the validity the Buyer accepted under. The Business MAY extend it in place, unless the quotation is signed, and MUST NOT shorten it.",
           "ucp_request": "omit"
         },
         "message": {
@@ -66,6 +214,17 @@
         "accepted_id": {
           "type": "string",
           "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is current, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
+        },
+        "binding": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether the Business commits to `subtotal` until `expires_at`. Absent means `true`. `false` means the Business checks the price again before the Order is placed, so a Platform MUST NOT present the quotation as a firm price.",
+          "ucp_request": "omit"
+        },
+        "signature": {
+          "$ref": "#/$defs/quote_signature",
+          "description": "The Business's signature over the quotation. Optional. A Business that returns it also returns `expires_at`.",
+          "ucp_request": "omit"
         }
       },
       "allOf": [
@@ -118,6 +277,20 @@
           "then": {
             "required": [
               "subtotal"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "signature"
+            ]
+          },
+          "then": {
+            "required": [
+              "id",
+              "subtotal",
+              "expires_at"
             ]
           }
         }
@@ -205,6 +378,47 @@
           }
         }
       ]
+    },
+    "dev.ucp.common.quote": {
+      "platform_schema": {
+        "title": "Quote Capability (Platform)",
+        "description": "Platform-level quote capability declaration.",
+        "allOf": [
+          {
+            "$ref": "../capability.json#/$defs/platform_schema"
+          }
+        ]
+      },
+      "business_schema": {
+        "title": "Quote Capability (Business)",
+        "description": "Business-level quote capability configuration.",
+        "allOf": [
+          {
+            "$ref": "../capability.json#/$defs/business_schema"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "config": {
+                "type": "object",
+                "description": "Business quote configuration.",
+                "properties": {
+                  "quote_signing_kids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The `kid` of every key in the profile's `keys` that the Business signs each quotation with. Required when it signs with more than one key."
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        ]
+      }
     }
   }
 }
