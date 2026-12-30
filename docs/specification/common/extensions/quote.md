@@ -165,8 +165,8 @@ proposal, or — when it needs time — later. Its options are:
   the quotation (`id`, `subtotal`, `expires_at`) records what was accepted,
   and `totals` reflect it ([Reflecting an accepted quotation](#reflecting-an-accepted-quotation)).
 * **Quote.** The Business issues its own terms: `status` becomes `quoted`, with
-  a new `id`, the `subtotal` it will honor, and an `expires_at`. A Business
-  **MAY** quote in answer to a proposed price or to an empty proposal alike.
+  a new `id`, a `subtotal`, and an `expires_at`. A Business **MAY** quote in
+  answer to a proposed price or to an empty proposal alike.
 * **Decline.** `status` becomes `declined`. The Business **SHOULD** say why in
   `message`; it is never required to explain its pricing.
 * **Defer.** `status` becomes `pending` ([Asynchronous review](#asynchronous-review)).
@@ -209,9 +209,8 @@ The Business returns the recomputed Cart or Checkout. That response is
 eligibility, `policies[]`, `messages[]`, and, on a Checkout, the payment
 handlers and payment terms offered. A Platform **MUST** re-render from the
 response rather than reuse the amounts read from `quote` before acceptance. A
-quotation is a statement of what the Business will honor for the line items;
-fulfillment, tax, and fees are computed by the Business as for any other Cart
-or Checkout.
+quotation prices the line items only; fulfillment, tax, and fees are computed
+by the Business as for any other Cart or Checkout.
 
 A Business receiving an `accepted_id` that does not resolve — because the
 quotation expired, was superseded, was invalidated by a change to the line
