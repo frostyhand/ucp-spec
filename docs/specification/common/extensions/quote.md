@@ -427,7 +427,10 @@ A Platform **MUST** take the key from `keys[]` in the Business's UCP profile,
 and **MUST NOT** use a key, or a URL to one, that the quotation carries. That
 includes the `jwk`, `jku`, `x5c`, and `x5u` header parameters. It selects the
 key by `kid` and `alg` together. Where a key omits `alg`, the algorithm follows
-from its `crv` ([Key Format](../../signatures.md#key-format-jwk)).
+from its `crv` ([Key Format](../../signatures.md#key-format-jwk)). A key whose
+type has no `crv`, such as `AKP`
+([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964#section-3)), **MUST** carry
+`alg`. A Platform **MUST NOT** use a key whose algorithm it cannot determine.
 
 A Business that signs its quotations with more than one key **MUST** list the
 `kid`s of those keys in its UCP profile, as `quote_signing_kids` in the
