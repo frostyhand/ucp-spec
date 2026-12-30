@@ -213,11 +213,11 @@
         },
         "proposal": {
           "$ref": "#/$defs/quote_proposal",
-          "description": "The Buyer's proposal. In a request, submitting it opens a new quote cycle and supersedes any quotation that has not been accepted, unless the Business keeps it open. In a response, the Business echoes the proposal of the current cycle."
+          "description": "The Buyer's proposal. In a request, submitting it opens a new quote cycle and ends the current quotation, accepted or not, unless the Business keeps it open. In a response, the Business echoes the proposal of the current cycle."
         },
         "accepted_id": {
           "type": "string",
-          "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or `pending` when the Business keeps a quotation open, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is current, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
+          "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or `pending` when the Business keeps a quotation open, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is accepted, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
         },
         "firmness": {
           "type": "string",
@@ -234,6 +234,17 @@
           "description": "The Business's signature over the quotation. Optional. A Business that returns it also returns `expires_at`.",
           "ucp_request": "omit"
         }
+      },
+      "dependentRequired": {
+        "subtotal": [
+          "id"
+        ],
+        "expires_at": [
+          "id"
+        ],
+        "firmness": [
+          "id"
+        ]
       },
       "allOf": [
         {
