@@ -103,23 +103,26 @@ answered.
 Transitions are driven by the Buyer's update, the Business's answer, the line
 items, or the clock:
 
-| From                                        | Trigger                                                 | To                                                                   | Side effects                                                         | Messages                                         |
-| :------------------------------------------ | :------------------------------------------------------ | :------------------------------------------------------------------- | :------------------------------------------------------------------- | :----------------------------------------------- |
-| idle · `declined` · `expired` · `withdrawn` | Buyer sends `proposal`                                  | `pending` · `quoted` (new `id`) · `accepted` (new `id`) · `declined` | proposal echoed; a prior quotation's `id` is dropped                 | —                                                |
-| `quoted`                                    | Buyer sends `proposal`                                  | as above                                                             | the unaccepted quotation is superseded                               | — (the Buyer asked for it)                       |
-| `pending`                                   | Buyer sends `proposal`                                  | `pending`                                                            | replaces the pending proposal                                        | —                                                |
-| `accepted`                                  | Buyer sends `proposal`                                  | `pending` · `quoted` (new `id`) · `accepted` (new `id`) · `declined` | the accepted quotation is invalidated; its `totals` entry removed    | `quote_changed`                                  |
-| any                                         | Buyer sends a `proposal` the Business will not consider | unchanged                                                            | —                                                                    | `quote_unavailable` error                        |
-| `pending`                                   | Business answers                                        | `quoted` · `accepted` · `declined`                                   | —                                                                    | —                                                |
-| any                                         | Buyer sends an `accepted_id` that resolves              | `accepted`                                                           | `totals` entry added; derived state recomputed; `accepted_id` echoed | —                                                |
-| any                                         | Buyer sends an `accepted_id` that does not resolve      | unchanged                                                            | —                                                                    | `quote_changed`                                  |
-| `accepted`                                  | Buyer repeats the current `accepted_id`                 | unchanged (no-op)                                                    | —                                                                    | —                                                |
-| `quoted` · `accepted`                       | Business withdraws                                      | `withdrawn` (`id` kept)                                              | `totals` entry removed if it had been accepted                       | `quote_changed`                                  |
-| `quoted`                                    | `expires_at` passes                                     | `expired` (`id` kept)                                                | —                                                                    | `quote_changed` if the Buyer attempted to accept |
-| `quoted` · `accepted`                       | line items or `currency` change                         | `quoted` (new `id`) · `accepted` (new `id`) · idle · `quote` omitted | `totals` entry removed if it had been accepted                       | `quote_changed`                                  |
-| `pending`                                   | line items or `currency` change                         | idle, or `pending` if the Business will answer for the new lines     | proposal cleared, or kept                                            | `quote_changed`                                  |
-| `declined` · `expired` · `withdrawn`        | line items or `currency` change                         | idle · `quote` omitted                                               | —                                                                    | —                                                |
-| any open cycle                              | Checkout completes                                      | cycle closed                                                         | Order carries `quote` only if the status was `accepted`              | —                                                |
+| From                                        | Trigger                                                 | To                                                                                                                      | Side effects                                                                                                | Messages                                                          |
+| :------------------------------------------ | :------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- |
+| idle · `declined` · `expired` · `withdrawn` | Buyer sends `proposal`                                  | `pending` · `quoted` (new `id`) · `accepted` (new `id`) · `declined`                                                    | proposal echoed; a prior quotation's `id` is dropped                                                        | —                                                                 |
+| `quoted`                                    | Buyer sends `proposal`                                  | as above, or `quoted` (same `id`) if the Business declines and keeps the quotation open                                 | the unaccepted quotation is superseded, unless the Business keeps it open                                   | — (the Buyer asked for it)                                        |
+| `pending`                                   | Buyer sends `proposal`                                  | `pending`                                                                                                               | replaces the pending proposal; a quotation kept open is superseded, unless the Business keeps it open again | —                                                                 |
+| `accepted`                                  | Buyer sends `proposal`                                  | `pending` · `quoted` (new `id`) · `accepted` (new `id`) · `declined`                                                    | the accepted quotation is invalidated; its `totals` entry removed                                           | `quote_changed`                                                   |
+| any                                         | Buyer sends a `proposal` the Business will not consider | unchanged                                                                                                               | —                                                                                                           | `quote_unavailable` error                                         |
+| `pending`                                   | Business answers                                        | `quoted` (new `id`, or same `id` if the proposal is declined and the quotation is still open) · `accepted` · `declined` | a new quotation supersedes one kept open                                                                    | —                                                                 |
+| `quoted`                                    | Business issues a new quotation                         | `quoted` (new `id`)                                                                                                     | the unaccepted quotation is superseded                                                                      | `quote_changed`                                                   |
+| any                                         | Buyer sends an `accepted_id` that resolves              | `accepted`                                                                                                              | `totals` entry added; derived state recomputed; `accepted_id` echoed                                        | —                                                                 |
+| `pending`                                   | Buyer sends an `accepted_id` that resolves              | `accepted`                                                                                                              | as above; the pending proposal ends                                                                         | —                                                                 |
+| any                                         | Buyer sends an `accepted_id` that does not resolve      | unchanged                                                                                                               | —                                                                                                           | `quote_changed`                                                   |
+| `accepted`                                  | Buyer repeats the current `accepted_id`                 | unchanged (no-op)                                                                                                       | —                                                                                                           | —                                                                 |
+| `quoted` · `accepted`                       | Business withdraws                                      | `withdrawn` (`id` kept)                                                                                                 | `totals` entry removed if it had been accepted                                                              | `quote_changed`                                                   |
+| `quoted`                                    | `expires_at` passes                                     | `expired` (`id` kept)                                                                                                   | —                                                                                                           | `quote_changed` if the Buyer attempted to accept                  |
+| `pending`                                   | a quotation kept open lapses or is withdrawn            | `pending`                                                                                                               | `id` and the other fields of the quotation are removed                                                      | `quote_changed` on every response, up to and including the answer |
+| `quoted` · `accepted`                       | line items or `currency` change                         | `quoted` (new `id`) · `accepted` (new `id`) · idle · `quote` omitted                                                    | `totals` entry removed if it had been accepted                                                              | `quote_changed`                                                   |
+| `pending`                                   | line items or `currency` change                         | idle, or `pending` if the Business will answer for the new lines                                                        | proposal cleared, or kept; a quotation kept open no longer applies                                          | `quote_changed`                                                   |
+| `declined` · `expired` · `withdrawn`        | line items or `currency` change                         | idle · `quote` omitted                                                                                                  | —                                                                                                           | —                                                                 |
+| any open cycle                              | Checkout completes                                      | cycle closed                                                                                                            | Order carries `quote` only if the status was `accepted`                                                     | —                                                                 |
 
 ## Proposing a price
 
@@ -139,7 +142,8 @@ An empty `proposal` (`{}`) asks the Business to quote without proposing a
 price.
 
 Submitting `proposal` **replaces** any earlier proposal and supersedes a
-quotation that has not been accepted. An update **MUST** carry at most one of
+quotation that has not been accepted, unless the Business
+[keeps it open](#keeping-a-quotation-open). An update **MUST** carry at most one of
 `proposal` and `accepted_id`; a Business receiving both **MUST** leave `quote`
 unchanged and report a `quote_unavailable` error rather than guess which the
 Buyer meant.
@@ -167,8 +171,9 @@ proposal, or — when it needs time — later. Its options are:
 * **Quote.** The Business issues its own terms: `status` becomes `quoted`, with
   a new `id`, a `subtotal`, and an `expires_at`. A Business **MAY** quote in
   answer to a proposed price or to an empty proposal alike.
-* **Decline.** `status` becomes `declined`. The Business **SHOULD** say why in
-  `message`; it is never required to explain its pricing.
+* **Decline.** `status` becomes `declined`, or returns to `quoted` if the
+  Business [kept its quotation open](#keeping-a-quotation-open). The Business
+  **SHOULD** say why in `message`; it is never required to explain its pricing.
 * **Defer.** `status` becomes `pending` ([Asynchronous review](#asynchronous-review)).
 
 A quotation is immutable. Its `id` identifies exactly one `subtotal` for one
@@ -180,6 +185,13 @@ therefore rely on `id` to tell "the same quotation" from "a different one"
 without comparing fields. Quotation ids are unique within the Business, so an
 id read on a Cart, a Checkout, or an Order, or received outside UCP, names the
 same quotation everywhere.
+
+A new quotation from the Business supersedes any earlier quotation that has not
+been accepted, if it was issued on the same Cart or Checkout, or carried over
+from the Cart the Checkout was created from. A quotation issued elsewhere is not
+affected. A new quotation does not by itself end an accepted one: a Business
+that will no longer honor an accepted quotation withdraws it, as
+[Scope and expiry](#scope-and-expiry) describes.
 
 `firmness` says what the Business commits to. It is an open vocabulary with two
 well-known values:
@@ -194,12 +206,35 @@ its `firmness` is `binding` or absent. That includes a value the Platform does
 not recognize. A Business that will no longer honor the price withdraws the
 quotation, as [Scope and expiry](#scope-and-expiry) describes.
 
+### Keeping a quotation open
+
+A Business **MAY** keep its unaccepted quotation open while it considers a new
+`proposal`. A Business that does not keep it open returns no `id` while the
+proposal is `pending`, and the quotation is superseded.
+
+* While the proposal is `pending`, the Business **MUST** keep returning the
+  quotation's `id`, `subtotal`, and `expires_at`, and its `firmness` and
+  `signature` if it was issued with them. `message` is not part of the
+  quotation and **MAY** describe the pending proposal instead. If `id` is
+  absent, there is no quotation to accept.
+* If the Buyer accepts the quotation, the pending proposal ends, as
+  [Accepting a quotation](#accepting-a-quotation) describes.
+* If the Business declines the proposal while the quotation is still open,
+  `status` returns to `quoted` with the same `id`. If the quotation is no longer
+  open, `status` is `declined` and `id` is absent.
+* If the quotation lapses or the Business withdraws it while the proposal is
+  `pending`, `status` stays `pending` and the Business **MUST** remove `id` and
+  the other fields of the quotation. It **MUST** report a `quote_changed`
+  warning on every response until it answers the proposal, and on the response
+  that carries the answer.
+
 ## Accepting a quotation
 
 Accepting a quotation is a **mutation**. A Platform sets `accepted_id` on
 Create or Update to either:
 
-* the `id` from the latest response, whose `status` is `quoted`; or
+* the `id` from the latest response, whose `status` is `quoted`, or `pending`
+  when the Business [keeps a quotation open](#keeping-a-quotation-open); or
 * the `id` of a quotation this Business issued to this Buyer outside the Cart
   or Checkout — on its own storefront, in a conversation, or through a vendor
   extension — for the same line items.
@@ -211,6 +246,10 @@ handlers and payment terms offered. A Platform **MUST** re-render from the
 response rather than reuse the amounts read from `quote` before acceptance. A
 quotation prices the line items only; fulfillment, tax, and fees are computed
 by the Business as for any other Cart or Checkout.
+
+Accepting a quotation ends a pending proposal. The Business **MUST NOT** answer
+that proposal afterwards, so a late answer cannot replace the accepted
+quotation.
 
 A Business receiving an `accepted_id` that does not resolve — because the
 quotation expired, was superseded, was invalidated by a change to the line
@@ -271,7 +310,9 @@ and the price changed.
 
 A quotation lapses at `expires_at`. A Business **MUST** report a lapsed
 quotation as `status: "expired"` on the next response, with a `quote_changed`
-warning if the Buyer had attempted to accept it. After acceptance, `expires_at`
+warning if the Buyer had attempted to accept it. A quotation that was
+[kept open](#keeping-a-quotation-open) while a proposal is `pending` is the
+exception, for a lapse and for a withdrawal: `status` stays `pending`. After acceptance, `expires_at`
 records the validity the Buyer accepted under; an accepted quotation does not
 lapse, and a Business that honors it through completion need not do anything
 further.
@@ -286,7 +327,9 @@ quotation that reaches `expires_at` is `expired`, never `withdrawn`. The Buyer
 may propose again.
 
 `quote_changed` reports a change the Buyer did not ask for. A Buyer's own
-`proposal` superseding an unaccepted quotation is not reported.
+`proposal` superseding an unaccepted quotation is not reported, and neither is a
+new quotation that answers the proposal. A new quotation that replaces an open
+one without a proposal is reported.
 
 ## Asynchronous review
 
@@ -304,7 +347,8 @@ surface when notified. A Business **MUST NOT** require the Platform to remain
 in session, and **MUST NOT** treat a Platform's silence as acceptance.
 
 The answer to a pending proposal is reported exactly as a synchronous one would
-be: `quoted`, `accepted`, or `declined`, on the next response.
+be: `quoted`, `accepted`, or `declined`, on the next response. `quoted` with the
+`id` of the quotation that was kept open means the proposal was declined.
 
 ## Checkout status and completion
 
@@ -351,8 +395,9 @@ overlapping field and is ignored, as the
 requires; the Platform proposes or accepts on the Checkout with an Update.
 While a Cart and its Checkout are linked, the Checkout's `quote` is
 authoritative, and the Business **SHOULD** reflect it back to the Cart as it
-does other checkout modifications. The same extension applies to a Checkout
-created directly.
+does other checkout modifications. During that time the Business **MUST** issue
+any new quotation on the Checkout, not on the Cart. The same extension applies
+to a Checkout created directly.
 
 On the Order, `quote` carries the accepted quotation — `id` and `subtotal`.
 Businesses **MUST** carry it forward. The proposal and the lifecycle state are
@@ -784,6 +829,57 @@ in the first example.
 
 No quotation was issued, so there is no `id`. The Buyer may propose again.
 
+### A quotation kept open while the Business decides
+
+> The Buyer holds `qt_8c21` at $159 and asks for $155. The Business needs a
+> person to decide, and keeps its quotation open in the meantime.
+
+**Cart response — pending, with a quotation the Buyer can still accept:**
+
+<!-- ucp:example schema=common/quote def=quote op=update direction=response -->
+```json
+{
+  "status": "pending",
+  "id": "qt_8c21",
+  "subtotal": 15900,
+  "expires_at": "2026-10-10T23:30:00Z",
+  "message": "We are looking at $155. You can still take the set at $159.",
+  "proposal": {
+    "subtotal": 15500
+  }
+}
+```
+
+**Get Cart response — the proposal is declined:**
+
+<!-- ucp:example schema=common/quote def=quote op=read direction=response -->
+```json
+{
+  "status": "quoted",
+  "id": "qt_8c21",
+  "subtotal": 15900,
+  "expires_at": "2026-10-10T23:30:00Z",
+  "message": "We cannot do $155. The set is still available at $159.",
+  "proposal": {
+    "subtotal": 15500
+  }
+}
+```
+
+If `qt_8c21` lapses before the Business answers, the response is `pending`
+without an `id` and carries a `quote_changed` warning:
+
+<!-- ucp:example schema=common/quote def=quote op=read direction=response -->
+```json
+{
+  "status": "pending",
+  "message": "Our quotation at $159 has lapsed. We are still looking at $155.",
+  "proposal": {
+    "subtotal": 15500
+  }
+}
+```
+
 ### A quotation the Business withdraws
 
 > The Business issued `qt_8c21` for the bookends, then its cost on the set
@@ -1192,14 +1288,14 @@ A proposal the Business will not consider:
 
 ## What a Platform may show in each state
 
-| `quote.status`                       | Platform **MAY**                                                                    | Platform **MUST NOT**                           |
-| :----------------------------------- | :---------------------------------------------------------------------------------- | :---------------------------------------------- |
-| absent (`"quote": {}`)               | Offer to propose, or to accept a quotation the Buyer holds.                         | Show any price other than `totals`.             |
-| `pending`                            | Re-read with bounded backoff until `expires_at`; show `message` and `continue_url`. | Treat silence as an answer.                     |
-| `quoted`                             | Show `quote.subtotal` as the Business's quotation beside `totals`; offer to accept. | Present `quote.subtotal` as the amount payable. |
-| `accepted`                           | Show the `quote` entry as the agreed saving or premium.                             | Reuse amounts read before acceptance.           |
-| `declined` · `expired` · `withdrawn` | Show `message`; offer a new proposal.                                               | Present the lapsed quotation as acceptable.     |
-| unrecognized                         | Render `totals`.                                                                    | Offer to accept.                                |
+| `quote.status`                       | Platform **MAY**                                                                                                                                                   | Platform **MUST NOT**                                            |
+| :----------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------- |
+| absent (`"quote": {}`)               | Offer to propose, or to accept a quotation the Buyer holds.                                                                                                        | Show any price other than `totals`.                              |
+| `pending`                            | Re-read with bounded backoff until the resource's `expires_at`; show `message` and `continue_url`; if `id` is present, show that quotation and offer to accept it. | Treat silence as an answer; offer to accept when `id` is absent. |
+| `quoted`                             | Show `quote.subtotal` as the Business's quotation beside `totals`; offer to accept.                                                                                | Present `quote.subtotal` as the amount payable.                  |
+| `accepted`                           | Show the `quote` entry as the agreed saving or premium.                                                                                                            | Reuse amounts read before acceptance.                            |
+| `declined` · `expired` · `withdrawn` | Show `message`; offer a new proposal.                                                                                                                              | Present the lapsed quotation as acceptable.                      |
+| unrecognized                         | Render `totals`.                                                                                                                                                   | Offer to accept.                                                 |
 
 ## Platform responsibilities
 
@@ -1235,7 +1331,8 @@ Businesses **MUST**:
 * Echo the current cycle's `proposal` and `accepted_id` on every response while
   the cycle is open.
 * Give every quotation an `id` that is unique within the Business, a
-  `subtotal`, and — when `status` is `quoted` — an `expires_at`; issue a new
+  `subtotal`, and — when `status` is `quoted`, or `pending` with an `id` — an
+  `expires_at`; issue a new
   `id` for different terms rather than rewriting a quotation in place.
 * Reflect an accepted quotation in `totals` as exactly one `quote` entry with
   `display_text`, and remove that entry if the quotation is later invalidated.

@@ -179,7 +179,7 @@
       "properties": {
         "status": {
           "type": "string",
-          "description": "Lifecycle state of the open quote cycle; absent when no cycle is open. Well-known values: `pending` (a proposal was received and the Business has not yet answered), `quoted` (the Business issued a quotation that awaits the Buyer), `accepted` (the quotation was accepted and `totals` reflect it), `declined` (the Business declined the proposal), `expired` (the quotation lapsed before acceptance), `withdrawn` (the Business revoked a quotation before it lapsed). A Platform that receives a value it does not recognize MUST treat no quotation as acceptable and MUST NOT offer to accept one; `totals` remain authoritative.",
+          "description": "Lifecycle state of the open quote cycle; absent when no cycle is open. Well-known values: `pending` (a proposal was received and the Business has not yet answered; an `id` beside it names a quotation the Buyer can still accept), `quoted` (the Business issued a quotation that awaits the Buyer), `accepted` (the quotation was accepted and `totals` reflect it), `declined` (the Business declined the proposal), `expired` (the quotation lapsed before acceptance), `withdrawn` (the Business revoked a quotation before it lapsed). A Platform that receives a value it does not recognize MUST treat no quotation as acceptable and MUST NOT offer to accept one; `totals` remain authoritative.",
           "examples": [
             "pending",
             "quoted",
@@ -192,7 +192,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Identifier of the Business's current quotation. Unique within the Business and immutable once issued: a quotation with different terms is a new quotation with a new `id`. Present when `status` is `quoted`, `accepted`, or `withdrawn`, and when `expired` follows a quotation. Absent when no quotation has been issued.",
+          "description": "Identifier of the Business's current quotation. Unique within the Business and immutable once issued: a quotation with different terms is a new quotation with a new `id`. Present when `status` is `quoted`, `accepted`, or `withdrawn`, and when `expired` follows a quotation. Present when `status` is `pending` only if the Business keeps that quotation open while it considers the proposal. Absent when there is no quotation to name.",
           "ucp_request": "omit"
         },
         "subtotal": {
@@ -203,7 +203,7 @@
         "expires_at": {
           "type": "string",
           "format": "date-time",
-          "description": "RFC 3339 timestamp at which the quotation lapses if not accepted. Required when `status` is `quoted`. After acceptance it records the validity the Buyer accepted under. The Business MAY extend it in place, unless the quotation is signed, and MUST NOT shorten it.",
+          "description": "RFC 3339 timestamp at which the quotation lapses if not accepted. Required when `status` is `quoted`, or `pending` with an `id`. After acceptance it records the validity the Buyer accepted under. The Business MAY extend it in place, unless the quotation is signed, and MUST NOT shorten it.",
           "ucp_request": "omit"
         },
         "message": {
@@ -213,11 +213,11 @@
         },
         "proposal": {
           "$ref": "#/$defs/quote_proposal",
-          "description": "The Buyer's proposal. In a request, submitting it opens a new quote cycle and supersedes any quotation that has not been accepted. In a response, the Business echoes the proposal of the current cycle."
+          "description": "The Buyer's proposal. In a request, submitting it opens a new quote cycle and supersedes any quotation that has not been accepted, unless the Business keeps it open. In a response, the Business echoes the proposal of the current cycle."
         },
         "accepted_id": {
           "type": "string",
-          "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is current, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
+          "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or `pending` when the Business keeps a quotation open, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is current, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
         },
         "firmness": {
           "type": "string",
@@ -250,6 +250,25 @@
           "then": {
             "required": [
               "id",
+              "subtotal",
+              "expires_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "pending"
+              }
+            },
+            "required": [
+              "status",
+              "id"
+            ]
+          },
+          "then": {
+            "required": [
               "subtotal",
               "expires_at"
             ]
