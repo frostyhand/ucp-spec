@@ -181,12 +181,18 @@ without comparing fields. Quotation ids are unique within the Business, so an
 id read on a Cart, a Checkout, or an Order, or received outside UCP, names the
 same quotation everywhere.
 
-A Business that checks the price again before the Order is placed **MUST**
-return `"binding": false` with the quotation, and a Platform **MUST NOT**
-present that quotation to the Buyer as a firm price. Absent means `true`: the
-Business commits to `subtotal` until `expires_at`. A Business that will no
-longer honor the price withdraws the quotation, as
-[Scope and expiry](#scope-and-expiry) describes.
+`firmness` says what the Business commits to. It is an open vocabulary with two
+well-known values:
+
+* `binding`: the Business commits to `subtotal` until `expires_at`. An absent
+  `firmness` means `binding`.
+* `indicative`: the Business checks the price again before the Order is placed.
+  A Business that does so **MUST** return this value.
+
+A Platform **MUST NOT** present a quotation to the Buyer as a firm price unless
+its `firmness` is `binding` or absent. That includes a value the Platform does
+not recognize. A Business that will no longer honor the price withdraws the
+quotation, as [Scope and expiry](#scope-and-expiry) describes.
 
 ## Accepting a quotation
 
@@ -488,11 +494,12 @@ A Platform that relies on `quote.signature` **MUST** check that:
 4. The payload matches the response that carries it.
 
 For the last check, a Platform **MUST NOT** accept the signature if the `id`,
-`subtotal`, `expires_at`, `binding`, `currency`, or line items in the payload
+`subtotal`, `expires_at`, `firmness`, `currency`, or line items in the payload
 differ from those in the response:
 
 * `expires_at` is compared as a point in time.
-* An absent `binding` means `true` in both.
+* An absent `firmness` means `binding` in both. Other values are compared as
+  exact strings, whether or not the Platform recognizes them.
 * Line items match when each top-level line in the response pairs with exactly
   one line in the payload that has the same `item.id`, `quantity`, `unit`, and
   `scale`, in any order, with none left over. A line without `quantity_unit`

@@ -153,10 +153,14 @@
           "format": "date-time",
           "description": "The quotation's `expires_at`."
         },
-        "binding": {
-          "type": "boolean",
-          "default": true,
-          "description": "The quotation's `binding`. Absent means `true`."
+        "firmness": {
+          "type": "string",
+          "default": "binding",
+          "examples": [
+            "binding",
+            "indicative"
+          ],
+          "description": "The quotation's `firmness`. Absent means `binding`."
         },
         "profile_urls": {
           "type": "array",
@@ -215,10 +219,14 @@
           "type": "string",
           "description": "ID of the quotation the Buyer accepts: the `id` from the latest response, whose `status` MUST be `quoted`, or the `id` of a quotation this Business issued to this Buyer outside the Cart or Checkout. An update carries at most one of `proposal` and `accepted_id`. Omitted on complete because a quotation is agreed, if at all, before completion. Accepting is a mutation: the Business response is authoritative for all derived state. The Business echoes it on every response while the quotation it names is current, so an `accepted` status without it means the Business accepted the Buyer's proposal outright."
         },
-        "binding": {
-          "type": "boolean",
-          "default": true,
-          "description": "Whether the Business commits to `subtotal` until `expires_at`. Absent means `true`. `false` means the Business checks the price again before the Order is placed, so a Platform MUST NOT present the quotation as a firm price.",
+        "firmness": {
+          "type": "string",
+          "default": "binding",
+          "examples": [
+            "binding",
+            "indicative"
+          ],
+          "description": "What the Business commits to. Well-known values: `binding` (the Business commits to `subtotal` until `expires_at`) and `indicative` (the Business checks the price again before the Order is placed). Absent means `binding`. A Platform MUST NOT present a quotation with any other value, including one it does not recognize, as a firm price.",
           "ucp_request": "omit"
         },
         "signature": {
