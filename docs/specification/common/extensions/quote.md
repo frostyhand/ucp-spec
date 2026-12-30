@@ -410,8 +410,12 @@ does other checkout modifications. During that time:
   Cart.
 * The Platform **SHOULD** send `proposal` and `accepted_id` on the Checkout. A
   Business that receives either one on the Cart **MUST** either apply it to the
-  Checkout, if both have the same line items, or disregard it on both and report
-  a `quote_unavailable` error.
+  Checkout, if both have the same line items, or refuse it with an error, such
+  as `quote_unavailable`, and leave `quote` unchanged on both.
+
+A Create Checkout that returns an existing Checkout for the same `cart_id`
+**MUST** return that Checkout's current `quote`, never an earlier one, unless
+the request is a retry with the same idempotency key.
 
 On the Order, `quote` carries the accepted quotation — `id` and `subtotal`.
 Businesses **MUST** carry it forward. The proposal and the lifecycle state are
@@ -1355,8 +1359,8 @@ Businesses **MUST**:
   without the Buyer asking.
 * When signing quotations, follow [Signed quotations](#signed-quotations), and
   never sign different terms under one `id`.
-* Report `quote_unavailable` rather than silently ignoring a proposal that will
-  not be considered.
+* Report `quote_unavailable`, or another error on a linked Cart, rather than
+  silently ignoring a proposal that will not be considered.
 * Carry `quote` state from Cart to Checkout, honor an accepted quotation
   through completion or withdraw it first (`status: "withdrawn"` with
   `quote_changed`), and carry the accepted quotation onto the Order as
