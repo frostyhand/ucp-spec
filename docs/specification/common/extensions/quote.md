@@ -323,19 +323,21 @@ A quotation lapses at `expires_at`. A Business **MUST** report a lapsed
 quotation as `status: "expired"` on the next response, with a `quote_changed`
 warning if the Buyer had attempted to accept it. A quotation that was
 [kept open](#keeping-a-quotation-open) while a proposal is `pending` is the
-exception, for a lapse and for a withdrawal: `status` stays `pending`. After acceptance, `expires_at`
-records the validity the Buyer accepted under; an accepted quotation does not
-lapse, and a Business that honors it through completion need not do anything
-further.
+exception, for a lapse and for a withdrawal: `status` stays `pending`.
 
-A Business that revokes a `quoted` or `accepted` quotation before `expires_at`
-— because it will no longer honor the price — **MUST** set
+After acceptance, `expires_at` records the validity the Buyer accepted under,
+and an accepted quotation does not lapse. With no other change, it stands until
+the Order is placed or its Cart or Checkout expires. A Business that honors it
+through completion need not do anything further.
+
+A Business **MAY** withdraw a `quoted` quotation before `expires_at`, and an
+`accepted` one until the Order is placed, even after `expires_at`. A Business
+that does so — because it will no longer honor the price — **MUST** set
 `status: "withdrawn"`, keep the quotation's `id` and `subtotal` so the Buyer
 can see which quotation was revoked, remove the `quote` entry from `totals`,
 and report a `quote_changed` warning in `messages[]`. It **SHOULD** say why in
-`message`. Withdrawal is a Business decision taken before the clock runs out; a
-quotation that reaches `expires_at` is `expired`, never `withdrawn`. The Buyer
-may propose again.
+`message`. A `quoted` quotation that reaches `expires_at` is `expired`, never
+`withdrawn`. The Buyer may propose again.
 
 `quote_changed` reports a change the Buyer did not ask for. A Buyer's own
 `proposal` superseding an unaccepted quotation is not reported, and neither is a
@@ -1306,7 +1308,7 @@ A proposal the Business will not consider:
 
 | Code                | Type    | Meaning                                                                                                                                                                                                              |
 | :------------------ | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quote_changed`     | warning | The quotation in effect changed without the Buyer asking: expired, withdrawn, or invalidated, or an `accepted_id` did not resolve.                                                                                   |
+| `quote_changed`     | warning | The quotation in effect changed without the Buyer asking: withdrawn, invalidated, or lapsed while kept open during a `pending` proposal, or an `accepted_id` did not resolve.                                        |
 | `quote_unavailable` | error   | The `proposal` or `accepted_id` was not considered: the resource is not quotable, the Buyer's allowance is exhausted, the update was malformed, or it was sent on a Cart while the linked Checkout is authoritative. |
 
 ## What a Platform may show in each state
@@ -1361,7 +1363,8 @@ Businesses **MUST**:
   `display_text`, and remove that entry if the quotation is later invalidated.
 * Bind a quotation to the line items and currency it was issued against, and
   report a `quote_changed` warning whenever the quotation in effect changes
-  without the Buyer asking.
+  without the Buyer asking, except when a `quoted` quotation lapses and the
+  Buyer has not tried to accept it.
 * When signing quotations, follow [Signed quotations](#signed-quotations), and
   never sign different terms under one `id`.
 * Report `quote_unavailable`, or another error on a linked Cart, rather than
