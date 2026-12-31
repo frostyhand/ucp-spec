@@ -16,7 +16,8 @@
 
 <!-- cspell:ignore quotable -->
 <!-- Base64url values in the signed example -->
-<!-- cspell:ignore poqk Giymh dvez Solq XBCW EOUOCQQE Blaz Cbsmws Awlmw ETEK -->
+<!-- cspell:ignore poqk Giymh dvez Solq XBCW Tczco Ukrd potrzwwm Srheno Esap Tnsr -->
+<!-- cspell:ignore Igxuhfg Qubf Uors Lhqeuqa -->
 
 # Quote Extension
 
@@ -208,6 +209,31 @@ its `firmness` is `binding` or absent. That includes a value the Platform does
 not recognize. A Business that will no longer honor the price withdraws the
 quotation, as [Scope and expiry](#scope-and-expiry) describes.
 
+### Per-line prices
+
+A Business **MAY** return `line_prices` with a quotation, to say how `subtotal`
+splits across the line items. A Buyer that books cost or matches invoices per
+line needs the split, and one subtotal does not give it.
+
+* `line_prices` has one entry for each top-level line item, with its
+  `line_item_id` and the `subtotal` quoted for that line. It has none for lines
+  that carry `parent_id`.
+* The entries **MUST** add up to `quote.subtotal`, which stays the price. If
+  they do not, or if a top-level line item has no entry or more than one, a
+  Platform **MUST** ignore `line_prices`.
+* If part of `quote.subtotal` belongs to no single line, such as a set-up
+  charge, the Business **MUST** allocate it across the lines or omit
+  `line_prices`.
+* A quotation is accepted as a whole, never line by line.
+* The split is part of the quotation's terms. A Business that returned it
+  **MUST** keep returning the same split for as long as it returns the
+  quotation, and **MUST** issue a new quotation to change it.
+
+`line_prices` states line totals, not unit prices, because a tier or a platform
+fee can leave no single unit price. It does not change `line_items[]` or
+`totals`: line items keep their listed prices, as
+[Reflecting an accepted quotation](#reflecting-an-accepted-quotation) describes.
+
 ### Keeping a quotation open
 
 A Business **MAY** keep its quotation open while it considers a new `proposal`.
@@ -215,9 +241,9 @@ A Business that does not keep it open returns no `id` while the proposal is
 `pending`, and the quotation can no longer be accepted.
 
 * While the proposal is `pending`, the Business **MUST** keep returning the
-  quotation's `id`, `subtotal`, and `expires_at`, and its `firmness` and
-  `signature` if it was issued with them. `message` is not part of the
-  quotation and **MAY** describe the pending proposal instead. If `id` is
+  quotation's `id`, `subtotal`, and `expires_at`, and its `line_prices`,
+  `firmness`, and `signature` if it was issued with them. `message` is not part
+  of the quotation and **MAY** describe the pending proposal instead. If `id` is
   absent, there is no quotation to accept.
 * If the Buyer accepts the quotation, the pending proposal ends, as
   [Accepting a quotation](#accepting-a-quotation) describes.
@@ -425,7 +451,9 @@ A Create Checkout that returns an existing Checkout for the same `cart_id`
 the request is a retry with the same idempotency key.
 
 On the Order, `quote` carries the accepted quotation — `id` and `subtotal`.
-Businesses **MUST** carry it forward. The proposal and the lifecycle state are
+Businesses **MUST** carry it forward. If the accepted quotation had
+`line_prices`, the Order's `quote` **MUST** carry them too, using the Order's
+line item ids. The proposal and the lifecycle state are
 checkout history and are not projected.
 
 ## Signed quotations
@@ -485,6 +513,9 @@ be read without the Cart or Checkout it was issued on.
   ([Nested Line Items](../../shopping/checkout/index.md#nested-line-items)).
   The signature therefore covers the bundle and its price, and does not show
   what was in the bundle.
+* If the Business returns `line_prices` with the quotation, each line **MUST**
+  carry the `subtotal` quoted for it. Without it, the split could be changed
+  without breaking the signature.
 * `status` is not signed. It changes while the quotation's terms do not.
 * A Business **MAY** add its own fields. They **MUST NOT** change the meaning
   of the fields defined here, and a Platform **MUST** ignore the ones it does
@@ -576,6 +607,8 @@ differ from those in the response:
   one line in the payload that has the same `item.id`, `quantity`, `unit`, and
   `scale`, in any order, with none left over. A line without `quantity_unit`
   means `C62` at scale 0 in both.
+* If the response has `line_prices`, a line pairs only if its `subtotal` in the
+  payload equals its entry in `line_prices`.
 * Lines that carry `parent_id` are left out of the comparison, and the
   signature does not cover them. If the response has an invalid nesting graph,
   as [Nested Line Items](../../shopping/checkout/index.md#nested-line-items)
@@ -607,9 +640,10 @@ price, but take two and I will" proposes different line items. That is a
 different Cart state, not a quotation on this one, and is left to mechanisms
 that propose Cart transitions.
 
-**Per-line prices, explicit Buyer decline, and cancellation of a pending
-proposal.** Deferred until implementations show they are needed; a Business
-that states per-line prices today does so in `message`.
+**Per-line proposals, explicit Buyer decline, and cancellation of a pending
+proposal.** Deferred until implementations show they are needed. A Buyer
+proposes one `subtotal`; only the Business states [per-line
+prices](#per-line-prices).
 
 **Auctions and multi-party mechanisms.** One Buyer, one Business, one Cart or
 Checkout. Bidding, ranking, and supplier selection are outside UCP.
@@ -684,6 +718,10 @@ When this capability is active, Cart and Checkout carry `quote`.
 ### Quote Payload Line Item
 
 {{ extension_schema_fields('quote.json#/$defs/quote_payload_line_item', 'common/extensions/quote') }}
+
+### Quote Line Price
+
+{{ extension_schema_fields('quote.json#/$defs/quote_line_price', 'common/extensions/quote') }}
 
 ### Order Quote
 
@@ -1005,6 +1043,10 @@ Platform may re-read the Cart until then, or the Buyer may return through
   "status": "quoted",
   "id": "qt_b2b_41_1",
   "subtotal": 985000,
+  "line_prices": [
+    { "line_item_id": "li_glasses", "subtotal": 525000 },
+    { "line_item_id": "li_gloves", "subtotal": 460000 }
+  ],
   "expires_at": "2026-10-18T00:00:00Z",
   "message": "Volume pricing: glasses at $10.50, gloves at $23.00 a box. Valid for 7 days.",
   "proposal": {
@@ -1013,6 +1055,9 @@ Platform may re-read the Cart until then, or the Buyer may return through
   }
 }
 ```
+
+The two `line_prices` add up to the $9,850.00 quoted: 500 pairs at $10.50 and
+200 boxes at $23.00.
 
 ### A quotation formed outside the Cart
 
@@ -1103,13 +1148,15 @@ if the id does not resolve for these items, the current state with a
       "item": {
         "id": "sku_sg_clear"
       },
-      "quantity": 500
+      "quantity": 500,
+      "subtotal": 525000
     },
     {
       "item": {
         "id": "sku_ng_m_100"
       },
-      "quantity": 200
+      "quantity": 200,
+      "subtotal": 460000
     }
   ],
   "expires_at": "2026-10-18T00:00:00Z",
@@ -1127,20 +1174,24 @@ if the id does not resolve for these items, the current state with a
   "status": "quoted",
   "id": "qt_b2b_41_1",
   "subtotal": 985000,
+  "line_prices": [
+    { "line_item_id": "li_glasses", "subtotal": 525000 },
+    { "line_item_id": "li_gloves", "subtotal": 460000 }
+  ],
   "expires_at": "2026-10-18T00:00:00Z",
   "proposal": {
     "subtotal": 940000
   },
   "signature": {
-    "payload": "eyJjdXJyZW5jeSI6IlVTRCIsImV4cGlyZXNfYXQiOiIyMDI2LTEwLTE4VDAwOjAwOjAwWiIsImlkIjoicXRfYjJiXzQxXzEiLCJsaW5lX2l0ZW1zIjpbeyJpdGVtIjp7ImlkIjoic2t1X3NnX2NsZWFyIn0sInF1YW50aXR5Ijo1MDB9LHsiaXRlbSI6eyJpZCI6InNrdV9uZ19tXzEwMCJ9LCJxdWFudGl0eSI6MjAwfV0sInByb2ZpbGVfdXJscyI6WyJodHRwczovL3N1cHBseS5leGFtcGxlLmNvbS8ud2VsbC1rbm93bi91Y3AiXSwic3VidG90YWwiOjk4NTAwMH0",
+    "payload": "eyJjdXJyZW5jeSI6IlVTRCIsImV4cGlyZXNfYXQiOiIyMDI2LTEwLTE4VDAwOjAwOjAwWiIsImlkIjoicXRfYjJiXzQxXzEiLCJsaW5lX2l0ZW1zIjpbeyJpdGVtIjp7ImlkIjoic2t1X3NnX2NsZWFyIn0sInF1YW50aXR5Ijo1MDAsInN1YnRvdGFsIjo1MjUwMDB9LHsiaXRlbSI6eyJpZCI6InNrdV9uZ19tXzEwMCJ9LCJxdWFudGl0eSI6MjAwLCJzdWJ0b3RhbCI6NDYwMDAwfV0sInByb2ZpbGVfdXJscyI6WyJodHRwczovL3N1cHBseS5leGFtcGxlLmNvbS8ud2VsbC1rbm93bi91Y3AiXSwic3VidG90YWwiOjk4NTAwMH0",
     "signatures": [
       {
         "protected": "eyJhbGciOiJFUzI1NiIsImtpZCI6InlkUVhNdHZic09zWnlGaXItWTdBOHQ3ZktFTTFnYktQdnlGa2RwdTRmdkkiLCJ0eXAiOiJ1Y3AtcXVvdGUrandzIn0",
-        "signature": "N_tsv1cWsOiaXMrp4xSYqNIBNcEOUOCQQEBlazYRECbsmwsWI_rHI5-eRKYcB-7zGpuOAwlmwETEKDg8uhoGrA"
+        "signature": "43nkgFiW8gzxJTczcoDUkrd_y4potrzwwmGiRlx_cVrSrhenoEsap9Qk-btcOCrlPmTnsr7px1B5kxSIgxuhfg"
       },
       {
         "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6InBvcWtMR2l5bWhfVzB1UDZQWkZ3LWR2ZXozUUpUNVNvbHFYQkNXMzhyMFUiLCJ0eXAiOiJ1Y3AtcXVvdGUrandzIn0",
-        "signature": "bpjcterBbFlsTI5MBuDUx4kxhciINfRH-ujZQaMJC1BQ2P43KfcZDoJvK9usAFlTt_q_czd1tDH6-r_aa6WqBg"
+        "signature": "gxk8xAbR9HUmwUCOnkD1b1oBbAvTtgiZrDXQzYytfsPvyba-s_gYnDd9SiQubfSuFpWUorsWILhqeuqa11ilBQ"
       }
     ]
   }
@@ -1260,7 +1311,11 @@ merits or with `quote_unavailable`.
   "fulfillment": {},
   "quote": {
     "id": "qt_b2b_41_1",
-    "subtotal": 985000
+    "subtotal": 985000,
+    "line_prices": [
+      { "line_item_id": "li_glasses", "subtotal": 525000 },
+      { "line_item_id": "li_gloves", "subtotal": 460000 }
+    ]
   },
   "totals": [
     { "type": "subtotal", "display_text": "Subtotal", "amount": 1100000 },

@@ -112,6 +112,10 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Quantity quoted, as in `line_items[].quantity`."
+        },
+        "subtotal": {
+          "$ref": "types/amount.json",
+          "description": "Subtotal quoted for this line item, as in `line_prices`. Required when the Business returns `line_prices` with the quotation."
         }
       }
     },
@@ -172,6 +176,25 @@
         }
       }
     },
+    "quote_line_price": {
+      "title": "Quote Line Price",
+      "type": "object",
+      "description": "How much of the quotation's `subtotal` falls on one top-level line item.",
+      "required": [
+        "line_item_id",
+        "subtotal"
+      ],
+      "properties": {
+        "line_item_id": {
+          "type": "string",
+          "description": "The `id` of a top-level line item in the same Cart, Checkout, or Order."
+        },
+        "subtotal": {
+          "$ref": "types/amount.json",
+          "description": "Subtotal quoted for that line item, for its whole quantity, in ISO 4217 minor units in the quotation's currency, before fulfillment, tax, and fees."
+        }
+      }
+    },
     "quote": {
       "title": "Quote",
       "description": "Quote state for a Cart or Checkout: the Business's current quotation, the lifecycle status of the open cycle, and the Buyer's proposal or acceptance. On a response, an empty object means the Business will consider a proposal and no cycle is open.",
@@ -198,6 +221,15 @@
         "subtotal": {
           "$ref": "types/amount.json",
           "description": "Subtotal the Business quotes for the line items the quotation was issued against, in ISO 4217 minor units in the Cart or Checkout `currency`, before fulfillment, tax, and fees. Present whenever `id` is.",
+          "ucp_request": "omit"
+        },
+        "line_prices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/quote_line_price"
+          },
+          "description": "How `subtotal` splits across the line items. Optional. One entry for each top-level line item; the entries MUST add up to `subtotal`, which stays the price. A Platform MUST ignore the list if they do not.",
           "ucp_request": "omit"
         },
         "expires_at": {
@@ -237,6 +269,9 @@
       },
       "dependentRequired": {
         "subtotal": [
+          "id"
+        ],
+        "line_prices": [
           "id"
         ],
         "expires_at": [
@@ -350,6 +385,14 @@
         "subtotal": {
           "$ref": "types/amount.json",
           "description": "Quoted subtotal the Buyer accepted, in ISO 4217 minor units in the Order `currency`, before fulfillment, tax, and fees."
+        },
+        "line_prices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/quote_line_price"
+          },
+          "description": "How the accepted `subtotal` splits across the line items, with the Order's line item ids. Present when the accepted quotation had `line_prices`."
         }
       }
     },
