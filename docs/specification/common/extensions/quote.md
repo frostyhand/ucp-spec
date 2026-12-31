@@ -259,6 +259,9 @@ Accepting a quotation ends a pending proposal. The Business **MUST NOT** answer
 that proposal afterwards, so a late answer cannot replace the accepted
 quotation.
 
+A Business decides whether an `accepted_id` is in time when it processes the
+request.
+
 A Business receiving an `accepted_id` that does not resolve — because the
 quotation expired, was superseded, was invalidated by a change to the line
 items, or was never issued to this Buyer for these items — **MUST NOT**
