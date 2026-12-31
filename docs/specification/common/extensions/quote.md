@@ -226,8 +226,8 @@ line needs the split, and one subtotal does not give it.
   `line_prices`.
 * A quotation is accepted as a whole, never line by line.
 * The split is part of the quotation's terms. A Business that returned it
-  **MUST** keep returning the same split for as long as it returns the
-  quotation, and **MUST** issue a new quotation to change it.
+  **MUST** keep returning the same split for as long as the quotation can be
+  accepted or is accepted, and **MUST** issue a new quotation to change it.
 
 `line_prices` states line totals, not unit prices, because a tier or a platform
 fee can leave no single unit price. It does not change `line_items[]` or
@@ -618,7 +618,9 @@ differ from those in the response:
   `scale`, in any order, with none left over. A line without `quantity_unit`
   means `C62` at scale 0 in both.
 * If the response has `line_prices`, a line pairs only if its `subtotal` in the
-  payload equals its entry in `line_prices`.
+  payload equals its entry in `line_prices`. If two lines have the same item,
+  quantity, unit, and scale, the signature does not show which amount belongs to
+  which line. It still covers their sum.
 * Lines that carry `parent_id` are left out of the comparison, and the
   signature does not cover them. If the response has an invalid nesting graph,
   as [Nested Line Items](../../shopping/checkout/index.md#nested-line-items)
