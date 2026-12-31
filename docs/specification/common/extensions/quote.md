@@ -205,8 +205,8 @@ well-known values:
 
 A Platform **MUST NOT** present a quotation to the Buyer as a firm price unless
 its `firmness` is `binding` or absent. That includes a value the Platform does
-not recognize. A Business that will no longer honor the price withdraws the
-quotation, as [Scope and expiry](#scope-and-expiry) describes.
+not recognize. [Scope and expiry](#scope-and-expiry) says when a Business can
+withdraw a quotation.
 
 ### Keeping a quotation open
 
@@ -338,6 +338,16 @@ can see which quotation was revoked, remove the `quote` entry from `totals`,
 and report a `quote_changed` warning in `messages[]`. It **SHOULD** say why in
 `message`. A `quoted` quotation that reaches `expires_at` is `expired`, never
 `withdrawn`. The Buyer may propose again.
+
+If `firmness` is `binding` or absent, the Buyer relies on the price until
+`expires_at`. Before then, a Business **SHOULD NOT** withdraw the quotation, or
+replace it with one at a higher `subtotal` that the Buyer did not ask for,
+except:
+
+* to correct an error;
+* when it can no longer supply the line items; or
+* when the current subtotal of the line items is lower than the quotation's
+  `subtotal`.
 
 `quote_changed` reports a change the Buyer did not ask for. A Buyer's own
 `proposal` superseding an unaccepted quotation is not reported, and neither is a
@@ -907,8 +917,9 @@ without an `id` and carries a `quote_changed` warning:
 
 ### A quotation the Business withdraws
 
-> The Business issued `qt_8c21` for the bookends, then its cost on the set
-> changed. It revokes the quotation before it lapses.
+> The Business issued `qt_8c21` for the three bookends, then sold one of them in
+> its store. It can no longer supply all three, so it revokes the quotation
+> before it lapses.
 
 **Get Cart response — withdrawn:**
 
@@ -919,7 +930,7 @@ without an `id` and carries a `quote_changed` warning:
   "id": "qt_8c21",
   "subtotal": 15900,
   "expires_at": "2026-10-10T23:30:00Z",
-  "message": "We can no longer offer $159 for the set.",
+  "message": "We have only two left, so we can no longer offer the set for $159.",
   "proposal": {
     "subtotal": 15000
   }
@@ -1378,6 +1389,8 @@ Businesses **SHOULD**:
 
 * Set `message` when declining, deferring, or withdrawing, so the Buyer knows
   where they stand.
+* Keep a quotation whose `firmness` is `binding` or absent until `expires_at`,
+  with the exceptions in [Scope and expiry](#scope-and-expiry).
 * Set the Cart or Checkout `expires_at` to cover a `pending` review window.
 
 Businesses **MUST NOT**:
