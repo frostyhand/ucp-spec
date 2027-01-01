@@ -531,7 +531,8 @@ be read without the Cart or Checkout it was issued on.
   what was in the bundle.
 * If the Business returns `line_prices` with the quotation, each line **MUST**
   carry the `subtotal` quoted for it. Without it, the split could be changed
-  without breaking the signature.
+  without breaking the signature. If the Business does not return
+  `line_prices`, the lines **MUST NOT** carry `subtotal`.
 * `status` is not signed. It changes while the quotation's terms do not.
 * A Business **MAY** add its own fields. They **MUST NOT** change the meaning
   of the fields defined here, and a Platform **MUST** ignore the ones it does
@@ -627,6 +628,9 @@ differ from those in the response:
   payload equals its entry in `line_prices`. If two lines have the same item,
   quantity, unit, and scale, the signature does not show which amount belongs to
   which line. It still covers their sum.
+* If any line in the payload carries `subtotal` and the response has no
+  `line_prices`, the payload does not match. The Business signed a split that
+  the response leaves out.
 * Lines that carry `parent_id` are left out of the comparison, and the
   signature does not cover them. If the response has an invalid nesting graph,
   as [Nested Line Items](../../shopping/checkout/index.md#nested-line-items)

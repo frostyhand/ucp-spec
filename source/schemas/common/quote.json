@@ -115,7 +115,7 @@
         },
         "subtotal": {
           "$ref": "types/amount.json",
-          "description": "Subtotal quoted for this line item, as in `line_prices`. Required when the Business returns `line_prices` with the quotation."
+          "description": "Subtotal quoted for this line item, as in `line_prices`. Required when the Business returns `line_prices` with the quotation, and omitted when it does not."
         }
       }
     },
