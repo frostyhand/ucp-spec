@@ -349,6 +349,12 @@ except:
 * when the current subtotal of the line items is lower than the quotation's
   `subtotal`.
 
+If a Business ends such a quotation because the current subtotal is lower, and
+the Buyer proposes again for the same line items before that quotation's
+`expires_at`, the Business **SHOULD NOT** quote more than that quotation's
+`subtotal`. Otherwise a short dip in price would cost the Buyer a price it was
+told was firm.
+
 `quote_changed` reports a change the Buyer did not ask for. A Buyer's own
 `proposal` superseding an unaccepted quotation is not reported, and neither is a
 new quotation that answers the proposal. A new quotation that replaces an open
