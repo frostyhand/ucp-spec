@@ -644,6 +644,9 @@ quotation with no `signature` at all.
 If a check fails, the Platform **MUST NOT** tell the Buyer that the Business
 signed the quotation, and **SHOULD NOT** accept it on the Buyer's behalf.
 
+A Platform that reports the result **SHOULD** name the algorithms it verified,
+and **MUST NOT** present an ignored entry as verified.
+
 ## Out of scope
 
 **How the Business decides.** Reserve prices, margins, customer-specific
